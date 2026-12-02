@@ -9,7 +9,7 @@ int ReadMatrix(float **matrix, int rows, int columns, bool type);
 int GaussJordanElimination(float **matrix, int rows, int columns, bool type);
 void Determinant(float **matrix, int rows, int columns, bool type);
 void InverseMatrix(float **matrix, int rows, int columns, bool type);
-void Nabla(float **matrix, int rows, int columns, bool type);
+void Nabla(char ***matrix, int rows, int columns, bool type);
 void MultiplyMatrices(float **matrix1, float **matrix2, int rows1, int columns1, int rows2, int columns2);
 int main(int argc, char *argv[]){
     if (argc==1){
@@ -72,7 +72,14 @@ int main(int argc, char *argv[]){
             return 0;
         }
         else if ((strcmp(argv[i], "--nabla")==0)&&(argv[i+1]==NULL||strcmp(argv[i+1], "augmented")==0)){
-            Nabla(p, rows, columns, type);
+            char ***matrixnabla=malloc(rows*sizeof(char **));
+            for (int j=0;j<rows;j++){
+                matrixnabla[j]=malloc(columns*sizeof(char *));
+                for (int k=0;k<columns;k++){
+                    matrixnabla[j][k]=malloc(100*sizeof(char));
+                }
+            }
+            Nabla(matrixnabla, rows, columns, type);
             return 0;
         }
         else if ((strcmp(argv[i], "--multiply")==0)&&(argv[i+1]==NULL||strcmp(argv[i+1], "augmented")==0)){
@@ -310,7 +317,7 @@ void InverseMatrix(float **matrix, int rows, int columns, bool type){
     free(augmented);
 }
 
-void Nabla(float **matrix, int rows, int columns, bool type){
+void Nabla(char ***matrix, int rows, int columns, bool type){
     ReadMatrix(matrix, rows, columns, type);
     if (rows != columns){
         printf("Matrix must be square to calculate nabla.\n");
@@ -368,3 +375,120 @@ void MultiplyMatrices(float **matrix1, float **matrix2, int rows1, int columns1,
     }
     free(result);
 }
+
+int partialDerivative(char ***matrix, int rows, int columns, char *buffer){
+    /*double coefficient=1.0;
+    for (int i=0;i<rows;i++){
+        for (int j=0;j<columns;j++){
+            if (matrix[i][j][0]=='-'){
+                coefficient=-1.0;
+            }
+            for (int k=0;matrix[i][j][k]!='\0';k++){
+                if (k==0){
+                    while (matrix[i][j][k]!='\0'&&(matrix[i][j][k]>'0'&&matrix[i][j][k]<'9')&&matrix[i][j][k]!='x'){
+                        coefficient*=matrix[i][j][k]-'0';
+                        k++;
+                    }
+                    k--;
+                }
+                for (int l=0;matrix[i][j][l]!='\0';l++){
+                    if (matrix[i][j][l]=='x'){
+                        //check if the next character is a number
+                        if (matrix[i][j][l+1]>='0'&&matrix[i][j][l+1]<='9'){
+                            //group together
+                            char temp[100];
+                            int m=0;
+                            while (matrix[i][j][l]!='\0'&&(matrix[i][j][l]!='+'&&matrix[i][j][l]!='-')){
+                                temp[m]=matrix[i][j][l];
+                                m++;
+                                l++;
+                            }
+                            temp[m]='\0';
+                            //replace the original string with the grouped string
+                            strcpy(matrix[i][j], temp);
+                        }
+                    }
+                    //take partial derivative of the grouped string with respect to x1 up to xn
+                }
+            }
+        }
+    }*/
+    buffer[0] = '\0';
+
+    // Find max variable n (from x1..xn)
+    int max_var = 1;
+    for (int i = 0; i < rows; i++) {
+        for (int j = 0; j < columns; j++) {
+            for (int k = 0; matrix[i][j][k] != '\0'; k++) {
+                if (matrix[i][j][k] == 'x' && matrix[i][j][k + 1] >= '0' && matrix[i][j][k + 1] <= '9') {
+                    int v = matrix[i][j][k + 1] - '0';
+                    if (v > max_var) max_var = v;
+                }
+            }
+        }
+    }
+
+    for (int i = 0; i < rows; i++) {
+        for (int j = 0; j < columns; j++) {
+            strcat(buffer, "(");
+
+            // Take partial derivative with respect to x1 up to xn
+            for (int var = 1; var <= max_var; var++) {
+                double coefficient = 1.0;
+                int k = 0;
+
+                if (matrix[i][j][k] == '-') {
+                    coefficient = -1.0;
+                    k++;
+                }
+
+                // Read leading integer coefficient (including '0' and '9')
+                if (matrix[i][j][k] >= '0' && matrix[i][j][k] <= '9') {
+                    double num = 0.0;
+                    while (matrix[i][j][k] >= '0' && matrix[i][j][k] <= '9') {
+                        num = num * 10 + (matrix[i][j][k] - '0');
+                        k++;
+                    }
+                    coefficient *= num;
+                }
+
+                // Scan variables in the grouped term without overwriting matrix[i][j]
+                char temp[100] = "";
+                int count = 0;
+                for (int l = k; matrix[i][j][l] != '\0' && matrix[i][j][l] != '+' && matrix[i][j][l] != '-'; l++) {
+                    if (matrix[i][j][l] == 'x' && matrix[i][j][l + 1] >= '0' && matrix[i][j][l + 1] <= '9') {
+                        int v = matrix[i][j][l + 1] - '0';
+                        if (v == var) {
+                            count++;
+                            if (count > 1) { // keep extra copies if x_var appears more than once
+                                char vstr[10];
+                                sprintf(vstr, "x%d", v);
+                                strcat(temp, vstr);
+                            }
+                        } else {
+                            char vstr[10];
+                            sprintf(vstr, "x%d", v);
+                            strcat(temp, vstr);
+                        }
+                        l++; // skip digit after 'x'
+                    }
+                }
+
+                char part[120];
+                if (count == 0) {
+                    strcpy(part, "0");
+                } else {
+                    sprintf(part, "%.2g%s", coefficient * count, temp);
+                }
+
+                strcat(buffer, part);
+                if (var < max_var) strcat(buffer, ", ");
+            }
+
+            strcat(buffer, ")\t");
+        }
+        strcat(buffer, "\n");
+    }
+    return 0;
+}
+
